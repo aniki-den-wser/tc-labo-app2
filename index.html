@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>TCタイプ診断 — ANIKI</title>
+<style>
+  :root{
+    --bg:#eaf4fb;
+    --blue:#0b61a6;
+    --light:#ffffff;
+    --muted:#7a8aa6;
+    --accent:#f24b4b;
+    --bubble-self:#dff3ff;
+    --bubble-aniki:#0b61a6;
+  }
+  html,body{height:100%;margin:0;font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Helvetica Neue", Arial;}
+  body{background:linear-gradient(180deg,var(--bg),#f7fbff);display:flex;align-items:center;justify-content:center;padding:20px;}
+  .app {
+    width:420px; max-width:96vw; height:90vh; max-height:920px;
+    background:linear-gradient(180deg,#fff,#f3fbff);
+    border-radius:18px; box-shadow:0 10px 30px rgba(3,40,80,0.12); display:flex; flex-direction:column; overflow:hidden;
+    border:1px solid rgba(11,97,166,0.06);
+  }
+  header{padding:14px 18px; display:flex; align-items:center; gap:12px; border-bottom:1px solid rgba(11,97,166,0.06);}
+  .logo {
+    width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--blue),#56a0e0); display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:18px;
+    box-shadow:0 4px 12px rgba(11,97,166,0.12);
+  }
+  .title {font-weight:700;color:var(--blue);}
+  .subtitle {font-size:12px;color:var(--muted); margin-top:4px;}
+  .chat { flex:1; padding:18px; overflow:auto; display:flex; flex-direction:column; gap:12px; background: radial-gradient(circle at 10% 10%, rgba(11,97,166,0.02), transparent 20%); }
+  .bubble { max-width:78%; padding:12px 14px; border-radius:14px; box-shadow:0 4px 10px rgba(3,40,80,0.04); line-height:1.6;}
+  .aniki { align-self:flex-start; background:linear-gradient(180deg,var(--bubble-aniki),#05568f); color:white; border-bottom-left-radius:6px; }
+  .you { align-self:flex-end; background:var(--bubble-self); color:var(--blue); border-bottom-right-radius:6px; }
+  .meta { font-size:12px; color:rgba(255,255,255,0.85); margin-top:6px; opacity:0.9;}
+  .controls { padding:14px; border-top:1px solid rgba(11,97,166,0.06); display:flex; gap:12px; align-items:center; justify-content:space-between;}
+  .btn { flex:1; padding:12px 14px; border-radius:10px; font-weight:700; font-size:16px; cursor:pointer; border:none; }
+  .btn-yes { background:var(--blue); color:white; box-shadow:0 6px 16px rgba(11,97,166,0.18); }
+  .btn-no { background:transparent; border:1px solid rgba(11,97,166,0.12); color:var(--blue); }
+  .progress { font-size:13px; color:var(--muted); text-align:center; margin-bottom:6px;}
+  .small { font-size:13px; color:var(--muted); }
+  /* result card styling (expanded) */
+  .result-title { font-weight:800; color:var(--blue); font-size:18px; margin-bottom:6px;}
+  .result-section { background: linear-gradient(180deg, rgba(255,255,255,0.8), rgba(255,255,255,0.95)); padding:12px; border-radius:10px; border:1px solid rgba(11,97,166,0.04); }
+  /* history view */
+  .panel { padding:12px 16px; border-top:1px dashed rgba(11,97,166,0.06); background:rgba(255,255,255,0.6);}
+  .history-item{ font-size:13px; padding:8px; border-radius:8px; display:flex; justify-content:space-between; gap:8px; align-items:center;}
+  .chip { background:linear-gradient(90deg,#f4fbff,#e6f5ff); padding:6px 10px; border-radius:999px; color:var(--blue); font-weight:700; font-size:13px;}
+  /* mobile-friendly */
+  @media (max-width:420px){
+    .app{height:96vh;border-radius:12px;}
+    .controls{padding:10px;}
+    .btn{font-size:15px;padding:12px;}
+  }
+  /* small helper */
+  .muted{color:var(--muted);font-size:13px;}
+</style>
+</head>
+<body>
+  <div class="app" role="application">
+    <header>
+      <div class="logo">AN</div>
+      <div>
+        <div class="title">ANIKI — TCタイプ診断</div>
+        <div class="subtitle">チャット形式で3STEP。タイプと長文アドバイスをANIKIが届ける。</div>
+      </div>
+    </header>
+
+    <div id="chat" class="chat" aria-live="polite">
+      <!-- Loading / initial -->
+      <div id="loading" style="display:flex;gap:8px;align-items:center;">
+        <div class="bubble aniki">
+          <div style="font-weight:800;">ANIKI</div>
+          <div style="margin-top:6px;">おう、来てくれたな。すぐに診るぜ。</div>
+          <div class="meta" style="opacity:0.9; margin-top:8px;">準備中… <span id="ecg">▂▇▆▅▃▂</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panelBottom" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="small">進行: <span id="progressText">STEP 1 / 3</span></div>
+        <div><button id="historyBtn" class="btn" style="padding:6px 10px;background:#fff;border:1px solid rgba(11,97,166,0.08);font-weight:700;color:var(--blue);border-radius:8px">履歴</button></div>
+      </div>
+    </div>
+
+    <div class="controls" id="controls" style="display:none;">
+      <button id="btnYes" class="btn btn-yes">はい</button>
+      <button id="btnNo" class="btn btn-no">いいえ</button>
+    </div>
+
+    <div id="historyModal" style="display:none; position:fixed; inset:8% 6% 8% 6%; background:linear-gradient(180deg,#fff,#f8fcff); border-radius:12px; box-shadow:0 20px 60px rgba(3,40,80,0.18); z-index:200; padding:12px; overflow:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong>診断履歴</strong>
+        <div>
+          <button id="closeHistory" style="padding:6px 10px;border-radius:8px;border:none;background:#f0f6fb;color:var(--blue);font-weight:700;">閉じる</button>
+        </div>
+      </div>
+      <div id="historyList"></div>
+      <div style="margin-top:12px; text-align:center;">
+        <button id="clearHistory" style="padding:8px 12px;border-radius:8px;border:none;background:var(--accent);color:white;font-weight:700;">履歴を全削除</button>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+/* ====== データ定義（27タイプ） ======
+   keys: expression_reaction_leadership
+   表現: エナジー / バランス / 静的
+   反応: 即応 / 慎重 / 共感
+   主導: リーダー / 支援 / 調整
+======================================== */
+
+const TYPE_DATA = {
+  "エナジー_即応_リーダー": {
+    title: "エナジー即応リーダー型",
+    catch: "場を切り拓く即断即行の先導者",
+    long: [
+      // 複数吹き出しに分けて表示する長文の配列
+      "おお、熱量の塊だな。君は現場で瞬時に決め、周りを巻き込む力を持っている。迷いが少なく、チームを動かす推進力がある。",
+      "強みは速度と牽引力だ。緊急時に決断できるため、シナリオを止めずに前進させることができる。周囲に“やる気”を波及させる存在だ。",
+      "気をつける点は、速さが優先されすぎて細かな安全確認が抜けること。TCではGoodでその牽引を褒め、Badでは安全確認や情報共有を促す言葉を添えてやると良い。",
+      "具体的アドバイス：シナリオ中は『まず全員の手が止まっていないか確認する一呼吸』を意識するとさらに強い。TCでは『スピードは良い、次は安定さを加えよう』と橋渡しする。"
+    ]
+  },
+
+  "エナジー_即応_支援": {
+    title: "エナジー即応支援型",
+    catch: "熱量で支える、即戦力のフォロー役",
+    long: [
+      "君はエネルギッシュで、すぐに駆けつけて助けるタイプだ。困っている人に真っ先に手を差し伸べ、場の空気を前向きにする力がある。",
+      "強みは素早いサポートと安心感の創出。手技が迷ったときに手を差し伸べる動きは参加者の学びを止めない重要な行動だ。",
+      "課題は『指示の一貫性』。手助けが早すぎると本人の学びのチャンスを奪うことがある。TCではまず『助けた行動』を評価しつつ、次は『なぜ介入したか』を共に伝えると効果的だ。",
+      "改善アドバイス：介入前に短い声かけを習慣化し、『ここで補助するね』と宣言して本人の学びを残す。TCでは『良いフォローだった、次は一声かけてから助けよう』と伝える。"
+    ]
+  },
+
+  "エナジー_即応_調整": {
+    title: "エナジー即応調整型",
+    catch: "活気を保ちつつ場を整える調整力",
+    long: [
+      "君は活力があり、同時に場のバランスを取ることができるタイプだ。盛り上げながら必要な落ち着きをもたらす。",
+      "強みは場を動かしつつ各メンバーの行動を見れること。即時介入で素早く介入しつつ、他メンバーのフォローも忘れない。",
+      "注意点としては、介入が多くなることで指示が散らかる可能性があること。TCでは助けた点と、介入の優先順位を整える助言を組み合わせると良い。",
+      "実践アドバイス：介入の根拠を簡潔に伝え、TCでは『どの場面であなたが介入したのか』を再現可能な言葉で示すとチーム全体が学びやすくなる。"
+    ]
+  },
+
+  /* ---- バランス表現スタイルの例（いくつか） ---- */
+  "バランス_即応_リーダー": {
+    title: "バランス即応リーダー型",
+    catch: "冷静に牽引する実行派",
+    long: [
+      "君は落ち着いた表現でありながら、決断時には動けるリーダータイプだ。場を慌てさせずに前に進められるのが強みだ。",
+      "実践では手技の精度と全体把握のバランスが良く、即時介入でも無駄な介入が少ない。",
+      "課題は自己主張が控えめになりすぎて、他がフォローを必要とする場面で声が届かないこと。TCではGoodをしっかり褒め、Badは具体的行動に落とす。",
+      "アドバイス：発言のタイミングを少し増やす訓練を。TCでは『いつ・何を期待して介入したか』を言語化し、次に繋げよう。"
+    ]
+  },
+
+  "バランス_即応_支援": {
+    title: "バランス即応支援型",
+    catch: "安定感のある支援者",
+    long: [
+      "場を落ち着かせる力と、必要時に動ける柔軟性を併せ持つタイプだ。サポートの質が高く、信頼されやすい。",
+      "強みは状況を見ながら最適なサポートを選べること。学習の補助役として非常に有益だ。",
+      "課題は自分の介入が受け手にどう影響したかのフィードバックを怠りがちな点。TCでは支援の意図と次の改善点を明確に示すと効果的だ。",
+      "アドバイス：介入後に短い振り返り（『今の何が良かったか／次は何を変えるか』）を必ず一言添える練習をしよう。"
+    ]
+  },
+
+  "バランス_即応_調整": {
+    title: "バランス即応調整型",
+    catch: "安定して場を最適化する調整役",
+    long: [
+      "君は安定性と柔軟性を兼ね備え、状況に応じたベストな介入タイミングを選べるタイプだ。",
+      "即時介入の足並みをそろえるのが得意で、チームの安定に寄与する。",
+      "注意点は、優柔不断に思われるリスク。TCではその『決断の理由』を伝え、他者が真似できる形にすることが重要だ。",
+      "改善案：決断の根拠を言語化する習慣をつけると、チーム全体の学習効果が跳ね上がる。"
+    ]
+  },
+
+  /* ---- 静的表現スタイルの例 ---- */
+  "静的_慎重_支援": {
+    title: "静的慎重支援型",
+    catch: "穏やかに支える安定のバックアップ",
+    long: [
+      "落ち着いた口調で、慎重に事を進める君は、深い観察力と的確なサポートを提供できるタイプだ。",
+      "強みは細部に気付くこと。手技の微妙なズレや心理面の変化を察知して補助できる。",
+      "課題は介入のタイミングが遅れがちな点。学びを失わせないためには、『早めの声かけ』を意識しよう。",
+      "アドバイス：短く簡潔な介入フレーズ（例：'ちょっと息を整えましょう'）を事前に用意しておくとスムーズだ。"
+    ]
+  },
+
+  "静的_共感_調整": {
+    title: "静的共感調整型",
+    catch: "場を読む柔らかい調整者",
+    long: [
+      "落ち着いた観察眼で、個々の心理状態を把握しながらチームの調和を取ることが得意だ。",
+      "強みは寄り添いと調整。心理的な不安を拾いあげ、場を整えることができる。",
+      "課題は行動のスピード感。必要な場面では、もう一声で介入する勇気が必要だ。",
+      "アドバイス：TCでは観察した心理的変化を一つ選んで伝え、次回の行動提案に繋げよう。"
+    ]
+  },
+
+  /* ---- 以下、残りのタイプを網羅（簡潔に） ---- */
+  "エナジー_慎重_リーダー": {
+    title: "エナジー慎重リーダー型",
+    catch: "熱量と計画性を併せ持つ推進者",
+    long: [
+      "感情表出がありながら、行動前によく考えるタイプ。速さと正確性を両立できる。",
+      "強みは推進力と安全配慮の両立。場を引っ張りつつミスを抑えられる。",
+      "課題は判断を過度に慎重にしすぎるとリードが鈍ること。",
+      "アドバイス：臨機応変さを信頼して短い判断で動く練習を。TCではそのバランスを褒めつつ『次はここを短縮』と示す。"
+    ]
+  },
+
+  "エナジー_慎重_支援": {
+    title: "エナジー慎重支援型",
+    catch: "熱さで支えつつ安全を守る助っ人",
+    long: [
+      "熱意と慎重さを持つ支援者。場を盛り上げつつ安全に配慮できる稀有なタイプ。",
+      "強みは支援のタイミングと安全配慮の両方を満たすこと。",
+      "課題は介入の判断基準を言語化しにくい点。",
+      "アドバイス：TCで介入の意図を短く示して共有し、次回の再現性を高めよう。"
+    ]
+  },
+
+  "エナジー_慎重_調整": {
+    title: "エナジー慎重調整型",
+    catch: "熱を持ちつつ冷静に場を整える",
+    long: [
+      "活力を持ちながらも場の整備を忘れないタイプ。テンションと秩序を両立させられる。",
+      "強みは調整力と場の牽引を両立する力。",
+      "課題は介入がやや多くなりがちな点。",
+      "アドバイス：TCでは介入の優先順位を説明して、チームで共有する訓練を。"
+    ]
+  },
+
+  "エナジー_共感_リーダー": {
+    title: "エナジー共感リーダー型",
+    catch: "熱さで引っ張りつつ寄り添うリーダー",
+    long: [
+      "明るさで場を引っ張り、同時に個々の気持ちにも寄り添うタイプ。人心掌握に長ける。",
+      "強みはモチベーション牽引と心理的支援の両立。",
+      "課題は時に感情が優先され判断が急ぎがちになること。",
+      "アドバイス：TCでは感情表現の意図を言語化して、学びに繋げると良い。"
+    ]
+  },
+
+  "エナジー_共感_支援": {
+    title: "エナジー共感支援型",
+    catch: "心を動かす温かいサポーター",
+    long: [
+      "場の温度を上げる力に長け、困っている人に真っ先に寄り添える存在。",
+      "強みは心理面での安定感と積極的な支援行動。",
+      "課題は介入の頻度が多すぎて本人の主体性を奪うことがある。",
+      "アドバイス：介入の際は『一言確認』を習慣化して、本人の学びを残す。"
+    ]
+  },
+
+  "エナジー_共感_調整": {
+    title: "エナジー共感調整型",
+    catch: "場の鼓動をつなぐハートフル調整者",
+    long: [
+      "エネルギーと共感で場を繋ぎ、臨機応変に調整できるタイプ。みんなを前に進める存在だ。",
+      "強みは共感で信頼を作り、エネルギーで進めるハイブリッド力。",
+      "課題は時に自己抑制しすぎること。",
+      "アドバイス：TCでは『次の行動』を提案し、行動に結び付けることを意識しよう。"
+    ]
+  },
+
+  "バランス_慎重_リーダー": {
+    title: "バランス慎重リーダー型",
+    catch: "冷静な統率者",
+    long: [
+      "落ち着いた表現、慎重な判断力、そしてリーダーシップを兼ね備える。",
+      "強みは正確さと統率力の両立で、現場の安定に寄与する。",
+      "課題は判断のスピード感を意識しないと機会を逃すこと。",
+      "アドバイス：状況に応じて短縮判断を行う練習を。TCでは情報共有の速さを意識して伝えよう。"
+    ]
+  },
+
+  "バランス_慎重_支援": {
+    title: "バランス慎重支援型",
+    catch: "堅実な支援のスペシャリスト",
+    long: [
+      "確実な支援と観察力を持つタイプ。ミスを減らしながら学びを促す。",
+      "強みは信頼性と丁寧なケア。",
+      "課題は行動の迅速さ不足。",
+      "アドバイス：介入の優先順位を決めて、短い声かけで対応する練習を。"
+    ]
+  },
+
+  "バランス_慎重_調整": {
+    title: "バランス慎重調整型",
+    catch: "落ち着いた場のファシリテーター",
+    long: [
+      "冷静さと全体を見る力で場を調整する人。混乱時に頼りになる。",
+      "強みは分析に基づいた落ち着いた調整。",
+      "課題は時に声が届きにくいことがある。",
+      "アドバイス：積極的に一言を入れる練習をして、他者の行動を引き出そう。"
+    ]
+  },
+
+  "バランス_共感_リーダー": {
+    title: "バランス共感リーダー型",
+    catch: "理性と共感で導く統率者",
+    long: [
+      "論理的に場を整理しつつ人に寄り添うリーダー。説得力があり信頼される。",
+      "強みは冷静な説得力と共感のバランス。",
+      "課題は感情面のフォローを忘れがちになること。",
+      "アドバイス：TCでは人への言及を一つ加えて、心理面のケアも合せて伝えよう。"
+    ]
+  },
+
+  "静的_即応_リーダー": {
+    title: "静的即応リーダー型",
+    catch: "静かに決める行動派",
+    long: [
+      "落ち着きながらも状況判断と即時対応ができる稀有なタイプだ。",
+      "強みは冷静に場を牽引し、安心感を与える点。",
+      "課題は声の届きにくさ。",
+      "アドバイス：発言の明瞭さを意識し、TCでは行動の意図を言語化しよう。"
+    ]
+  },
+
+  "静的_即応_支援": {
+    title: "静的即応支援型",
+    catch: "穏やかに素早く支える",
+    long: [
+      "冷静さを保ちつつ必要な時に動ける支援者。非常に安定感がある。",
+      "強みは即時の補助と心理的安定の提供。",
+      "課題は自分の存在をアピールしにくい点。",
+      "アドバイス：TCでは『あなたの行動がどう効いたか』を具体化して伝えよう。"
+    ]
+  },
+
+  "静的_即応_調整": {
+    title: "静的即応調整型",
+    catch: "沈着な場の整備者",
+    long: [
+      "静かに場を整え、必要に応じてスピードある介入ができるタイプ。",
+      "強みは平常心を保ちながら動ける点だ。",
+      "課題はアクションを起こす合図が小さくなりがちなこと。",
+      "アドバイス：介入の際、短い説明を加えてチームの理解を促そう。"
+    ]
+  },
+
+  "バランス_共感_支援": {
+    title: "バランス共感支援型",
+    catch: "落ち着いて寄り添う支え",
+    long: [
+      "冷静な姿勢で相手の気持ちを汲み取り、的確に支援する。",
+      "強みは信頼感の創出と場の安定。",
+      "課題は介入の頻度が少なくなること。",
+      "アドバイス：迷ったら短い声かけを増やす練習を。"
+    ]
+  },
+
+  "静的_共感_支援": {
+    title: "静的共感支援型",
+    catch: "そっと寄り添い支える安定感",
+    long: [
+      "静かながらも深い共感力で、参加者の不安を和らげる存在。",
+      "強みは細やかな心理的フォロー。",
+      "課題は即時介入のスピード。",
+      "アドバイス：ワンフレーズで介入する訓練を重ねよう。"
+    ]
+  },
+
+  "バランス_共感_調整": {
+    title: "バランス共感調整型",
+    catch: "共感を持って全体を見る調整者",
+    long: [
+      "落ち着いた共感力で、チーム全体の空気を整えるのが得意。",
+      "強みは心理配慮とバランス感覚。",
+      "課題は行動の決断力の強化。",
+      "アドバイス：小さな決断を積み重ねる習慣を持ち、TCで成功体験を共有しよう。"
+    ]
+  }
+
+};
+
+/* ====== 質問ロジック (STEPごと) ====== */
+const QUESTIONS = {
+  step1: {
+    id: "step1",
+    q1: "表情が豊かで声も大きく出せる？",
+    q2: "表情や声は控えめだけど安定感がある？"
+  },
+  step2: {
+    id: "step2",
+    q1: "緊張しても即時介入できる？",
+    q2: "慎重に考えてから行動する？"
+  },
+  step3: {
+    id: "step3",
+    q1: "チームを自分から引っ張る？",
+    q2: "参加者・チームのサポートを重視する？"
+  }
+};
+
+/* ====== state ====== */
+let state = {
+  step: 0, // 0 intro, 1 step1, 2 step2, 3 step3, 4 result
+  expr: null,
+  react: null,
+  lead: null
+};
+
+const chat = document.getElementById("chat");
+const controls = document.getElementById("controls");
+const panelBottom = document.getElementById("panelBottom");
+const btnYes = document.getElementById("btnYes");
+const btnNo = document.getElementById("btnNo");
+const progressText = document.getElementById("progressText");
+const historyBtn = document.getElementById("historyBtn");
+const historyModal = document.getElementById("historyModal");
+const historyList = document.getElementById("historyList");
+const closeHistory = document.getElementById("closeHistory");
+const clearHistory = document.getElementById("clearHistory");
+const ecg = document.getElementById("ecg");
+
+/* helper: append bubbles */
+function appendAniki(text, small=false) {
+  const el = document.createElement("div");
+  el.className = "bubble aniki";
+  el.innerHTML = `<div style="font-weight:800;">ANIKI</div><div style="margin-top:8px;">${text}</div>`;
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+}
+function appendYou(text) {
+  const el = document.createElement("div");
+  el.className = "bubble you";
+  el.textContent = text;
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+}
+function appendResultBubble(text) {
+  const el = document.createElement("div");
+  el.className = "bubble you";
+  el.style.maxWidth = "92%";
+  el.innerHTML = text;
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+/* 初期ローディング演出 */
+function startSequence(){
+  // show loading for 1.2s
+  let ticks = 0;
+  const id = setInterval(()=> {
+    ticks++;
+    ecg.textContent = ticks % 2 ? "▂▇▆▅▃▂" : "▂▅▇▆▃▂";
+    if (ticks>6){
+      clearInterval(id);
+      document.getElementById("loading").style.display="none";
+      controls.style.display="flex";
+      panelBottom.style.display="block";
+      state.step = 1;
+      showStep1Q1();
+    }
+  },180);
+}
+
+/* Step 1 */
+function showStep1Q1(){
+  progressText.textContent = "STEP 1 / 3";
+  appendAniki("まずは表現スタイルを診る。答えは素直に \"はい\" か \"いいえ\" だ。");
+  setTimeout(()=> appendAniki(QUESTIONS.step1.q1), 400);
+}
+function showStep1Q2(){
+  setTimeout(()=> appendAniki(QUESTIONS.step1.q2), 300);
+}
+
+/* Step2 */
+function showStep2Q1(){
+  progressText.textContent = "STEP 2 / 3";
+  setTimeout(()=> appendAniki("次は反応スタイルだ。"), 300);
+  setTimeout(()=> appendAniki(QUESTIONS.step2.q1), 600);
+}
+function showStep2Q2(){
+  setTimeout(()=> appendAniki(QUESTIONS.step2.q2), 300);
+}
+
+/* Step3 */
+function showStep3Q1(){
+  progressText.textContent = "STEP 3 / 3";
+  setTimeout(()=> appendAniki("最後に、主導性の傾向を見ていく。"), 300);
+  setTimeout(()=> appendAniki(QUESTIONS.step3.q1), 600);
+}
+function showStep3Q2(){
+  setTimeout(()=> appendAniki(QUESTIONS.step3.q2), 300);
+}
+
+/* 最終表示ロジック */
+function showFinalResult(){
+  state.step = 4;
+  controls.style.display = "none";
+  panelBottom.style.display = "none";
+
+  const key = `${state.expr}_${state.react}_${state.lead}`;
+  const data = TYPE_DATA[key];
+  if (!data){
+    appendAniki("おっと、タイプが見つからない。もう一度やってみよう。");
+    return;
+  }
+  // ANIKI announces
+  setTimeout(()=> appendAniki(`診断完了。お前のタイプは…`), 600);
+  setTimeout(()=> appendAniki(`<strong style="font-size:16px;">${data.title}</strong>`), 1200);
+
+  // split long array into multiple bubbles as ANIKI messages
+  let delay = 1800;
+  data.long.forEach((txt, idx) => {
+    setTimeout(()=> {
+      appendAniki(txt);
+    }, delay + idx * 700);
+  });
+
+  // save to history
+  const record = {
+    key: key,
+    title: data.title,
+    catch: data.catch || "",
+    time: (new Date()).toISOString(),
+    expr: state.expr, react: state.react, lead: state.lead
+  };
+  saveHistory(record);
+}
+
+/* ボタン処理（「はい」「いいえ」） */
+btnYes.addEventListener("click", ()=>{
+  appendYou("はい");
+  if (state.step === 1){
+    // Q1: expression yes => エナジー
+    state.expr = "エナジー";
+    appendAniki("了解、エナジー型だ。");
+    // move to step2 Q1
+    state.step = 2;
+    setTimeout(()=> showStep2Q1(), 500);
+  } else if (state.step === 2){
+    // reaction yes => 即応
+    state.react = "即応";
+    appendAniki("即応型、動けるタイプだな。");
+    // move to step3 Q1
+    state.step = 3;
+    setTimeout(()=> showStep3Q1(), 500);
+  } else if (state.step === 3){
+    // leadership yes => リーダー
+    state.lead = "リーダー";
+    appendAniki("リーダー型だ。引っ張る力があるな。");
+    setTimeout(()=> showFinalResult(), 800);
+  }
+});
+
+btnNo.addEventListener("click", ()=>{
+  appendYou("いいえ");
+  if (state.step === 1){
+    // Q1 no => ask Q2 of step1: balance?
+    setTimeout(()=> showStep1Q2(), 300);
+    // now wait for next response: but differentiate yes/no mapping
+    // we will set a substate via state._waiting to track we are in step1 q2
+    state._waiting = "step1q2";
+  } else if (state.step === 2){
+    // Q3 no => ask Q4 (慎重 or 共感)
+    setTimeout(()=> showStep2Q2(), 300);
+    state._waiting = "step2q2";
+  } else if (state.step === 3){
+    // Q5 no => ask Q6
+    setTimeout(()=> showStep3Q2(), 300);
+    state._waiting = "step3q2";
+  } else if (state.step === 1 && state._waiting === "step1q2"){
+    // (shouldn't reach)
+  }
+});
+
+/* handle subsequent yes/no when ask second q in step */
+function handleSecondaryAnswer(type){
+  if (state._waiting === "step1q2"){
+    if (type === "yes"){
+      state.expr = "バランス";
+      appendAniki("バランスタイプだ。落ち着きがあるな。");
+    } else {
+      state.expr = "静的";
+      appendAniki("静的タイプだ。穏やかな観察者だな。");
+    }
+    state._waiting = null;
+    // go to step2
+    state.step = 2;
+    setTimeout(()=> showStep2Q1(), 500);
+  } else if (state._waiting === "step2q2"){
+    if (type === "yes"){
+      state.react = "慎重";
+      appendAniki("慎重型、安定感がある。");
+    } else {
+      state.react = "共感";
+      appendAniki("共感型だ。場を読むタイプだな。");
+    }
+    state._waiting = null;
+    state.step = 3;
+    setTimeout(()=> showStep3Q1(), 500);
+  } else if (state._waiting === "step3q2"){
+    if (type === "yes"){
+      state.lead = "支援";
+      appendAniki("支援型、チームを支える存在だ。");
+    } else {
+      state.lead = "調整";
+      appendAniki("調整型、全体のバランスを整えるタイプだな。");
+    }
+    state._waiting = null;
+    setTimeout(()=> showFinalResult(), 500);
+  }
+}
+
+/* wire up global click while waiting for secondary */
+btnYes.addEventListener("click", ()=> {
+  if (state._waiting) handleSecondaryAnswer("yes");
+});
+btnNo.addEventListener("click", ()=> {
+  if (state._waiting) handleSecondaryAnswer("no");
+});
+
+/* ===== history (localStorage) ===== */
+function saveHistory(record){
+  let arr = JSON.parse(localStorage.getItem("tc_history") || "[]");
+  arr.unshift(record);
+  localStorage.setItem("tc_history", JSON.stringify(arr.slice(0,50))); // keep latest 50
+}
+function renderHistory(){
+  historyList.innerHTML = "";
+  let arr = JSON.parse(localStorage.getItem("tc_history") || "[]");
+  if (!arr.length){
+    historyList.innerHTML = "<div class='muted'>履歴はまだありません。</div>";
+    return;
+}
+  arr.forEach(r=>{
+    const it = document.createElement("div");
+    it.className = "history-item";
+    it.innerHTML = `<div style="display:flex;gap:8px;align-items:center;"><div class="chip">${r.title}</div><div class="muted" style="font-size:12px;">${new Date(r.time).toLocaleString()}</div></div>
+    <div style="font-size:13px; color:var(--muted)">${r.expr}/${r.react}/${r.lead}</div>`;
+    historyList.appendChild(it);
+  });
+}
+historyBtn.addEventListener("click", ()=>{
+  renderHistory();
+  historyModal.style.display = "block";
+});
+closeHistory.addEventListener("click", ()=> historyModal.style.display = "none");
+clearHistory.addEventListener("click", ()=>{
+  if (!confirm("本当に履歴を全削除しますか？（元に戻せません）")) return;
+  localStorage.removeItem("tc_history");
+  renderHistory();
+});
+
+/* Kickoff */
+startSequence();
+
+/* allow keyboard enter for quick testing (optional) */
+document.addEventListener("keydown", (e)=>{
+  if (e.key === "ArrowRight" || e.key === "y") btnYes.click();
+  if (e.key === "ArrowLeft" || e.key === "n") btnNo.click();
+});
+</script>
+</body>
+</html>
